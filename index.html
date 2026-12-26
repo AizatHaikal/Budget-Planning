@@ -62,6 +62,8 @@ function series(end){sync();
  return out;
 }
 const calc=i=>series(i)[i];
+const same=a=>String(a).trim().toLowerCase(),kj=()=>AN.findIndex(l=>same(l)==same(P.kn));
+const bl=(x,j)=>x.bal[j]+(j==kj()?x.kw:0),fund=x=>x.kw+(kj()<0?0:x.bal[kj()]),funds=x=>[...AN.map((l,j)=>[l,bl(x,j)]),...(kj()<0?[[P.kn,x.kw]]:[])];
 function save(){
  if(!ready)return;
  if(!canStore){$('#st').textContent=NOSTORE;return}
@@ -96,13 +98,13 @@ function dash(){
  return card(name(keys[I]),[['Gross income',c.gross],['Deductions',c.ded],['Net income',c.net],['Bills & commitments',bills],['Daily spending',c.spent],['Savings Budget Per Month',c.tsum],['EPF Total',c.epf],['Balance after spending',c.after]].map(x=>row(x[0],rm(x[1]))).join(''))
  +donut('Where money goes',['Deductions','Bills','Savings','Daily spending'],[c.ded,bills,c.tsum,c.spent])
  +donut('Payslip deductions',['EPF','EIS','SOCSO','SKBBK',...P.dn.map(esc)],c.parts)
- +chart('Account balances',[...AN.map(x=>esc(x.slice(0,5))),esc(P.kn)],[[...c.bal,c.kw]],'bar')
+ +chart('Account balances',funds(c).map(([l])=>esc(l.slice(0,5))),[funds(c).map(f=>f[1])],'bar')
  +chart('Gross vs net income',ml,[col(x=>x.gross),col(x=>x.net)],'bar')+legend(['Gross','Net'])
  +chart('Monthly outflow',ml,[col(x=>x.ded),col(x=>x.commit-x.tsum),col(x=>x.spent),col(x=>x.tsum)],'stack')+legend(['Deductions','Bills','Spending','Savings'])
- +chart('Savings balances',ml,AN.map((_,j)=>col(x=>x.bal[j])),'line')+legend(AN.map(esc))
- +chart(esc(P.kn)+' balance',ml,[col(x=>x.kw)],'line')
+ +chart('Savings balances',ml,AN.map((_,j)=>col(x=>bl(x,j))),'line')+legend(AN.map(esc))
+ +chart(esc(P.kn)+' balance',ml,[col(fund)],'line')
  +chart('Savings target progress',ml,[col(x=>sum(alloc(x))),col(()=>sum(P.tg.map(t=>t.amt)))],'line')+legend(['Saved','Target'])
- +card(keys.length+'-month summary',`<div style="overflow-x:auto"><table style="font-size:12px;white-space:nowrap;text-align:right;border-spacing:8px 4px"><tr><th>Month</th><th>Net</th><th>Spent</th><th>Balance</th><th>Saved</th><th>${esc(P.kn)}</th></tr>${S.map((x,i)=>`<tr><th>${ml[i]}</th>${[x.net,x.spent,x.after,x.saved,x.kw].map(v=>`<td>${v.toFixed(2)}</td>`).join('')}</tr>`).join('')}</table></div>`);
+ +card(keys.length+'-month summary',`<div style="overflow-x:auto"><table style="font-size:12px;white-space:nowrap;text-align:right;border-spacing:8px 4px"><tr><th>Month</th><th>Net</th><th>Spent</th><th>Balance</th><th>Saved</th><th>${esc(P.kn)}</th></tr>${S.map((x,i)=>`<tr><th>${ml[i]}</th>${[x.net,x.spent,x.after,x.saved,fund(x)].map(v=>`<td>${v.toFixed(2)}</td>`).join('')}</tr>`).join('')}</table></div>`);
 }
 const editor=(t,k)=>`<div class="card"><b>${t}</b>${P[k].map((v,j)=>`<div class="r"><input data-nm="${k}.${j}" value="${esc(v)}" aria-label="Name" style="flex:1;width:auto;text-align:left"><button data-rm="${k}.${j}" aria-label="Remove">✕</button></div>`).join('')}<button class="full" data-new="${k}">+ Add</button></div>`;
 const vals={an:['tr','open'],bn:['bills'],on:['other'],xn:['xv'],dn:['dv']},monthly={an:['tr'],bn:['bud','paid'],on:[],xn:['xx'],dn:['dd']};
@@ -175,7 +177,7 @@ function render(){sync();$('#mo').innerHTML=keys.map((k,i)=>`<option value="${i}
   <div class="card"><b>Actuals this month</b>${row('EPF (Employee)',rm(c.parts[0]))+row('EPF (Employer)',rm(c.emp))+field('EPF (If different)','epf',d.epf,c.parts[0].toFixed(2))}${field(esc(P.o1),'ot',d.ot,P.ot)+P.xn.map((l,j)=>field(l,'xx'+j,d.xx?.[j],P.xv[j])).join('')+field('Other income','inc',d.inc,0)+field('SKBBK (payslip)','skbbk',d.skbbk,c.parts[3])+P.dn.map((l,j)=>field(l=='PCB'?'PCB (Tax)':l,'dd'+j,d.dd?.[j],P.dv[j])).join('')+field('Total deductions (payslip)','ded',d.ded,c.ded.toFixed(2))+field(esc(P.kn)+' voluntary','kv',d.kv,0)+field(esc(P.kn)+' withdrawal','kw',d.kw,0)}</div>
   <div class="card"><b>Commitment Budget Per Month</b>${BN.map((l,j)=>field(l,'bud'+j,d.bud?.[j],P.bills[j])).join('')}</div>
   <div class="card"><b>Savings Budget Per Month</b>${AN.map((l,j)=>field(l,'tr'+j,d.tr?.[j],P.tr[j])).join('')}</div>
-  <div class="card"><b>Savings Balance Carried Forward</b><div class="m">End of ${name(keys[I])}. This is the starting balance for the next month.</div>${AN.map((l,j)=>row(esc(l),rm(c.bal[j]))).join('')+row('Total',rm(sum(c.bal)))}</div>
+  <div class="card"><b>Savings Balance Carried Forward</b><div class="m">End of ${name(keys[I])}. This is the starting balance for the next month.</div>${AN.map((l,j)=>row(esc(l),rm(bl(c,j)))).join('')+row('Total',rm(sum(AN.map((_,j)=>bl(c,j)))))}</div>
   <div class="card"><b>Bills actually paid</b>${BN.map((l,j)=>field(l,'paid'+j,d.paid?.[j],P.bills[j])).join('')+row('Bill Account Balance',rm(c.left))}</div>`;
  }else if(tab=='Savings'){
   const S=series(keys.length-1),[a0,b0]=range(I),t0=iso(new Date()),def=t0<a0?a0:t0>b0?b0:t0;
@@ -188,7 +190,7 @@ function render(){sync();$('#mo').innerHTML=keys.map((k,i)=>`<option value="${i}
    <progress max="1" value="${amt?got/amt:0}"></progress>${row('Saved for this',rm(got))+row('Still needed',rm(amt-got))+(left>0&&got<amt?row('Needed per month',rm((amt-got)/left)):'')}<div class="m">${status}</div><button class="full" data-tgdel="${j}">Remove target</button></div>`;
   }).join('');
   const hist=keys.flatMap(k=>(get(k).mv||[]).map(x=>({...x,key:k,d:x.d||''}))).sort((x,y)=>(y.d||y.key).localeCompare(x.d||x.key));
-  h=`<div class="card">${AN.map((l,j)=>row(esc(l),rm(c.bal[j]))).join('')+row(esc(P.kn),rm(c.kw))}</div>
+  h=`<div class="card">${funds(c).map(([l,v])=>row(esc(l),rm(v))).join('')}</div>
   <div class="card"><b>Withdraw or add money</b><select id="ac" class="full" aria-label="Account">${AN.map((l,j)=>`<option value="${j}">${esc(l)}</option>`).join('')}</select><select id="k" class="full" aria-label="Type"><option value="spend">Withdraw To Spending</option><option value="out">Withdraw For Other Use</option><option value="add">Add Money / Dividend</option></select><input id="a" class="full" type="number" step="0.01" inputmode="decimal" placeholder="Amount (RM)" aria-label="Amount"><input id="n" class="full" placeholder="Details" aria-label="Details"><label class="m">Date<input id="d" class="full" type="date" value="${def}"></label><button class="p full" data-act="mv">Record</button></div>
   <div class="card"><b>History</b>${hist.map(x=>`<div class="r"><span>${esc(AN[x.acc])}<div class="m">${esc(x.d||name(x.key))} · ${{spend:'Withdrawn to spending',out:'Withdrawn',add:'Added'}[x.k]}${x.n?' · '+esc(x.n):''}</div></span><span>${x.k=='add'?'+':'−'}${rm(x.a)} <button data-mvdel="${esc(x.key)}|${esc(x.i)}" aria-label="Delete">✕</button></span></div>`).join('')||'<div class="m">No records yet.</div>'}</div>
   <b>Targets</b><p class="m">Tick the accounts that fill each target. If two targets share an account, the earlier date is filled first.</p>${cards}<button class="p full" data-tgadd="1">+ Add target</button>`;
