@@ -1,0 +1,159 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My Budget</title>
+<link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-title" content="My Budget">
+<meta name="claude:search" content="A phone budget tracker for monthly pay cycles. Log daily spending, adjust income and bills, move savings and follow a savings target.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f2f5f8;--c:#fff;--t:#102a43;--m:#627d98;--a:#0f766e;--l:#d9e2ec;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1620;--c:#132434;--t:#e6eef5;--m:#94a9bd;--a:#2dd4bf;--l:#27405a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b1620;--c:#132434;--t:#e6eef5;--m:#94a9bd;--a:#2dd4bf;--l:#27405a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:12px 12px 90px}
+.card{background:var(--c);border-radius:14px;padding:14px;margin-bottom:12px}
+.big{font-size:32px;font-weight:700;color:var(--a)}.m{color:var(--m);font-size:13px}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--l)}
+input,select,button{font:inherit;color:var(--t);background:var(--bg);border:1px solid var(--l);border-radius:10px;padding:10px;min-width:0}
+.full{width:100%;margin-top:8px}.r input{width:120px;text-align:right}
+button.p{background:var(--a);color:var(--c);border:0;font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--c);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;border:0;background:none;color:var(--m)}nav button.on{color:var(--a);font-weight:700}
+progress{width:100%;accent-color:var(--a)}
+</style></head><body><main><select id="mo" class="full" aria-label="Month"></select><p id="st" class="m">Loading…</p><div id="v"></div></main><nav id="nav"></nav>
+<script>
+const BN=['SPayLater','Electric','Water','Celcom Digi','JPA'],ON=['House rent','Parents','PTPTN'],AN=['ASB','Maybank Gold','AEON Pot','Shopee Pay','Touch N Go','Luno'];
+let P={basic:0,ot:0,pcb:0,club:0,bills:[0,0,0,0,0],other:[0,0,0],open:[0,0,0,0,0,0],tr:[0,0,0,0,0,0],goal:[1,1,1,1,1,1,1],left:0,kwsp:0,spend0:0,target:40000,tm:'2028-03'},M={},tab='Today',col=null,ready=false,q=Promise.resolve();
+const $=s=>document.querySelector(s),n=x=>+x||0,sum=a=>a.reduce((s,x)=>s+n(x),0);
+const rm=x=>(x<0?'-':'')+'RM '+Math.abs(x).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const keys=[...Array(18)].map((_,i)=>`${2027+(i/12|0)}-${String(i%12+1).padStart(2,'0')}`);
+const name=k=>new Date(k+'-01T12:00').toLocaleString('en-GB',{month:'long',year:'numeric'});
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const now=new Date();let I=Math.max(0,Math.min(17,(now.getFullYear()-2027)*12+now.getMonth()+(now.getDate()>25?1:0)));
+const range=i=>[iso(new Date(2027,i-1,26,12)),iso(new Date(2027,i,25,12))];
+const get=k=>M[k]||{};
+function series(end){
+ let bal=P.open.map(n),left=n(P.left),kw=n(P.kwsp),sp=n(P.spend0),out=[];
+ for(let i=0;i<=end;i++){
+  const d=get(keys[i]),ot=n(d.ot??P.ot),gross=n(P.basic)+ot+n(d.inc),w=Math.min(n(P.basic)+ot,6000),mid=w>0?Math.floor((w-.01)/100)*100+50:0,base=Math.ceil(n(P.basic)/20)*20;
+  const epf=Math.ceil(base*.11-1e-6),emp=Math.ceil(base*.13-1e-6);
+  const sk=n(d.skbbk??Math.floor(mid*(keys[i]>='2028-06'?.01:.0075)*20+1e-6)/20),pcb=n(d.pcb??P.pcb),eis=Math.round(mid*.2)/100,soc=Math.round(mid*.5)/100;
+  const bud=P.bills.map((b,j)=>n(d.bud?.[j]??b)),tr=P.tr.map((t,j)=>n(d.tr?.[j]??t)),parts=[epf,eis,soc,sk,n(P.club),pcb];
+  const ded=d.ded??sum(parts);
+  const net=gross-ded,paid=d.paid||[];
+  bud.forEach((b,j)=>{if(paid[j]!=null)left+=n(b)-paid[j]});
+  const commit=sum(tr)+sum(bud)+sum(P.other),mv=d.mv||[];
+  bal=bal.map((b,j)=>b+tr[j]+sum(mv.filter(x=>x.acc==j).map(x=>x.k=='add'?x.a:-x.a)));
+  const top=sum(mv.filter(x=>x.k=='spend').map(x=>x.a)),spent=sum((d.spend||[]).map(x=>x.a));
+  const avail=sp+net-commit+top;sp=avail-spent;kw+=epf+emp+n(d.kv)-n(d.kw);
+  const saved=sum(bal.filter((_,j)=>P.goal[j]))+(P.goal[6]?left:0);
+  out.push({parts,bud,tr,tsum:sum(tr),ot,gross,ded,net,commit,avail,spent,after:sp,bal,left,kw,saved,epf:epf+emp});
+ }
+ return out;
+}
+const calc=i=>series(i)[i];
+function save(){
+ if(!ready)return;
+ try{localStorage.setItem('budget',JSON.stringify({P,M}));$('#st').textContent='Saved on this phone'}catch(e){$('#st').textContent='Not saved. Phone storage may be full.'}
+}
+function edit(fn){if(!ready)return;const k=keys[I],d=JSON.parse(JSON.stringify(get(k)));fn(d);M[k]=d;save(k,d);render()}
+const row=(l,v)=>`<div class="r"><span>${l}</span><b>${v}</b></div>`;
+const field=(l,id,v,ph='')=>`<label class="r"><span>${l}</span><input type="number" step="0.01" inputmode="decimal" data-f="${id}" value="${v??''}" placeholder="${ph}"></label>`;
+const CL=['#0f766e','#d97706','#7c3aed','#2563eb','#dc2626','#65a30d','#db2777'];
+const card=(t,b)=>`<div class="card"><b>${t}</b>${b}</div>`;
+const legend=l=>`<div class="m">${l.map((x,i)=>`<span style="color:${CL[i]}">●</span> ${x} `).join('')}</div>`;
+function donut(t,labels,v){
+ const tot=sum(v.map(x=>Math.max(0,x)))||1;let o=25;
+ const arcs=v.map((x,i)=>{const q=Math.max(0,x)/tot*100,a=`<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${CL[i]}" stroke-width="7" stroke-dasharray="${q} ${100-q}" stroke-dashoffset="${o}"/>`;o-=q;return a}).join('');
+ return card(t,`<svg viewBox="0 0 42 42" width="55%" style="display:block;margin:auto">${arcs}</svg>`+labels.map((l,i)=>`<div class="r"><span><span style="color:${CL[i]}">●</span> ${l}</span><span>${rm(v[i])} · ${(Math.max(0,v[i])/tot*100).toFixed(0)}%</span></div>`).join(''));
+}
+function chart(t,labels,sets,type){
+ const tot=sets[0].map((_,i)=>sum(sets.map(a=>a[i]))),all=type=='stack'?tot:sets.flat();
+ const max=Math.max(1,...all),min=Math.min(0,...all),N=sets[0].length,w=272/N,y=x=>8+(max-x)/(max-min)*132,X=i=>44+w*(i+.5);
+ let g=[max,(max+min)/2,min].map(x=>`<line x1="44" x2="316" y1="${y(x)}" y2="${y(x)}" stroke="var(--l)"/><text x="40" y="${y(x)+3}" text-anchor="end">${Math.abs(x)>=1000?(x/1000).toFixed(1)+'k':x.toFixed(0)}</text>`).join('');
+ sets.forEach((a,s)=>{
+  if(type=='line')g+=`<polyline fill="none" stroke="${CL[s]}" stroke-width="2" points="${a.map((x,i)=>X(i)+','+y(x)).join(' ')}"/>`;
+  else a.forEach((x,i)=>{const bw=type=='stack'?w*.7:w*.8/sets.length,x0=type=='stack'?X(i)-bw/2:X(i)-w*.4+s*bw,base=type=='stack'?sum(sets.slice(0,s).map(z=>z[i])):0;
+   g+=`<rect x="${x0}" width="${bw}" y="${y(base+Math.max(0,x))}" height="${Math.abs(y(0)-y(x))}" fill="${CL[s]}"/>`});
+ });
+ g+=labels.map((l,i)=>N<9||i%3==0?`<text x="${X(i)}" y="154" text-anchor="middle">${l}</text>`:'').join('');
+ return card(t,`<svg viewBox="0 0 320 160" width="100%" fill="var(--m)" font-size="9" role="img" aria-label="${t}">${g}</svg>`);
+}
+function dash(){
+ const S=series(17),c=S[I],ml=keys.map(k=>name(k).slice(0,3)+k.slice(2,4)),col=f=>S.map(f);
+ const bills=c.commit-c.tsum;
+ return card(name(keys[I]),[['Gross income',c.gross],['Deductions',c.ded],['Net income',c.net],['Bills & commitments',bills],['Daily spending',c.spent],['Savings transfers',c.tsum],['EPF added',c.epf],['Balance after spending',c.after]].map(x=>row(x[0],rm(x[1]))).join(''))
+ +donut('Where money goes',['Deductions','Bills','Savings','Daily spending'],[c.ded,bills,c.tsum,c.spent])
+ +donut('Payslip deductions',['EPF','EIS','SOCSO','SKBBK','Sport Club','PCB'],c.parts)
+ +chart('Account balances',['ASB','Gold','AEON','SPay','TnG','Luno','KWSP'],[[...c.bal,c.kw]],'bar')
+ +chart('Gross vs net income',ml,[col(x=>x.gross),col(x=>x.net)],'bar')+legend(['Gross','Net'])
+ +chart('Monthly outflow',ml,[col(x=>x.ded),col(x=>x.commit-x.tsum),col(x=>x.spent),col(x=>x.tsum)],'stack')+legend(['Deductions','Bills','Spending','Savings'])
+ +chart('Savings balances',ml,AN.map((_,j)=>col(x=>x.bal[j])),'line')+legend(AN)
+ +chart('KWSP balance',ml,[col(x=>x.kw)],'line')
+ +chart('Marriage target progress',ml,[col(x=>x.saved),col(()=>n(P.target))],'line')+legend(['Saved','Target'])
+ +card('18-month summary',`<div style="overflow-x:auto"><table style="font-size:12px;white-space:nowrap;text-align:right;border-spacing:8px 4px"><tr><th>Month</th><th>Net</th><th>Spent</th><th>Balance</th><th>Saved</th><th>KWSP</th></tr>${S.map((x,i)=>`<tr><th>${ml[i]}</th>${[x.net,x.spent,x.after,x.saved,x.kw].map(v=>`<td>${v.toFixed(2)}</td>`).join('')}</tr>`).join('')}</table></div>`);
+}
+function render(){
+ const c=calc(I),d=get(keys[I]),[a,b]=range(I);let h='';
+ if(tab=='Charts')h=dash();
+ else if(tab=='Today'){
+  const t=iso(new Date()),def=t<a?a:t>b?b:t;
+  h=`<div class="card"><div class="m">Left to spend (${a.slice(5)} to ${b.slice(5)})</div><div class="big">${rm(c.after)}</div><div class="m">Spent this cycle: ${rm(c.spent)}</div></div>
+  <div class="card"><input id="a" class="full" type="number" step="0.01" inputmode="decimal" placeholder="Amount (RM)" aria-label="Amount"><input id="n" class="full" placeholder="What for?" aria-label="Note"><input id="d" class="full" type="date" min="${a}" max="${b}" value="${def}" aria-label="Date"><button class="p full" data-act="add">Add spending</button></div>
+  <div class="card">${(d.spend||[]).slice().sort((x,y)=>y.d.localeCompare(x.d)).map(x=>`<div class="r"><span>${esc(x.n||'Spending')}<div class="m">${esc(x.d)}</div></span><span>${rm(x.a)} <button data-del="spend" data-id="${esc(x.i)}" aria-label="Delete">✕</button></span></div>`).join('')||'<span class="m">Nothing logged yet.</span>'}</div>`;
+ }else if(tab=='Month'){
+  h=`<div class="card">${row('Gross income',rm(c.gross))+row('Deductions',rm(c.ded))+row('Net income',rm(c.net))+row('Commitments + savings',rm(c.commit))+row('Daily spending',rm(c.spent))+row('Balance carried forward',rm(c.after))+row('EPF added',rm(c.epf))}</div>
+  <div class="card"><b>Actuals this month</b>${field('Overtime','ot',d.ot,P.ot)+field('Other income','inc',d.inc,0)+field('SKBBK (payslip)','skbbk',d.skbbk,c.parts[3])+field('PCB (payslip)','pcb',d.pcb,P.pcb)+field('Total deductions (payslip)','ded',d.ded,c.ded.toFixed(2))+field('KWSP voluntary','kv',d.kv,0)+field('KWSP withdrawal','kw',d.kw,0)}</div>
+  <div class="card"><b>Bill budgets this month</b>${BN.map((l,j)=>field(l,'bud'+j,d.bud?.[j],P.bills[j])).join('')}</div>
+  <div class="card"><b>Savings transfers this month</b>${AN.map((l,j)=>field(l,'tr'+j,d.tr?.[j],P.tr[j])).join('')}</div>
+  <div class="card"><b>Bills actually paid</b>${BN.map((l,j)=>field(l,'paid'+j,d.paid?.[j],P.bills[j])).join('')+row('Bill account leftover',rm(c.left))}</div>`;
+ }else if(tab=='Savings'){
+  const p=Math.max(0,c.saved/(P.target||1));
+  h=`<div class="card"><div class="m">Marriage target by ${name(P.tm)}</div><div class="big">${rm(c.saved)}</div><progress max="1" value="${p}"></progress><div class="m">${(p*100).toFixed(1)}% of ${rm(n(P.target))} as at end of ${name(keys[I])}, if transfers go as planned</div></div>
+  <div class="card">${AN.map((l,j)=>row(l,rm(c.bal[j]))).join('')+row('KWSP',rm(c.kw))}</div>
+  <div class="card"><select id="ac" class="full" aria-label="Account">${AN.map((l,j)=>`<option value="${j}">${l}</option>`).join('')}</select><select id="k" class="full" aria-label="Type"><option value="spend">Withdraw to spending</option><option value="out">Withdraw for other use</option><option value="add">Add money / dividend</option></select><input id="a" class="full" type="number" step="0.01" inputmode="decimal" placeholder="Amount (RM)" aria-label="Amount"><button class="p full" data-act="mv">Record</button>
+  ${(d.mv||[]).map(x=>`<div class="r"><span>${AN[x.acc]}<div class="m">${{spend:'To spending',out:'Withdrawn',add:'Added'}[x.k]}</div></span><span>${rm(x.a)} <button data-del="mv" data-id="${esc(x.i)}" aria-label="Delete">✕</button></span></div>`).join('')}</div>`;
+ }else{
+  h=`<div class="card"><b>Monthly plan (all months)</b>${field('Basic salary','P.basic',P.basic)+field('Usual overtime','P.ot',P.ot)+field('PCB','P.pcb',P.pcb)+field('Sport Club','P.club',P.club)+BN.map((l,j)=>field(l,'P.bills.'+j,P.bills[j])).join('')+ON.map((l,j)=>field(l,'P.other.'+j,P.other[j])).join('')}</div>
+  <div class="card"><b>Savings transfer each month</b>${AN.map((l,j)=>field(l,'P.tr.'+j,P.tr[j])).join('')}</div>
+  <div class="card"><b>Count towards target</b>${[...AN,'Bill account'].map((l,j)=>`<label class="r"><span>${l}</span><input type="checkbox" style="width:auto" data-g="${j}" ${P.goal[j]?'checked':''}></label>`).join('')+field('Target amount','P.target',P.target)}<label class="r"><span>Target month</span><input id="tm" type="month" value="${P.tm}"></label></div>
+  <div class="card"><b>Starting balances (Jan 2027)</b>${AN.map((l,j)=>field(l,'P.open.'+j,P.open[j])).join('')+field('KWSP','P.kwsp',P.kwsp)+field('Bill account','P.left',P.left)+field('Spending balance','P.spend0',P.spend0)}</div>
+  <div class="card"><b>Backup</b><button class="p full" data-act="bk">Save a backup file</button><label class="m">Restore from a backup<input id="imp" type="file" accept=".json,application/json" class="full"></label></div>`;
+ }
+ $('#v').innerHTML=h;
+ $('#nav').innerHTML=['Today','Charts','Month','Savings','Plan'].map(t=>`<button class="${t==tab?'on':''}" data-tab="${t}">${t}</button>`).join('');
+}
+$('#mo').innerHTML=keys.map((k,i)=>`<option value="${i}">${name(k)}</option>`).join('');$('#mo').value=I;
+$('#mo').onchange=e=>{I=+e.target.value;render()};
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.tab){tab=t.dataset.tab;render();scrollTo(0,0)}
+ if(t.dataset.del)edit(d=>d[t.dataset.del]=d[t.dataset.del].filter(x=>x.i!=t.dataset.id));
+ if(t.dataset.act=='bk')return backup();
+ if(t.dataset.act){const a=n($('#a').value);if(a<=0){$('#a').focus();return}
+  const i=Date.now().toString(36);
+  if(t.dataset.act=='add'){const x={i,a,n:$('#n').value.trim(),d:$('#d').value||range(I)[0]};edit(d=>(d.spend=d.spend||[]).push(x))}
+  else{const x={i,a,acc:+$('#ac').value,k:$('#k').value};edit(d=>(d.mv=d.mv||[]).push(x))}}
+});
+document.addEventListener('change',e=>{const el=e.target,f=el.dataset.f,g=el.dataset.g;
+ if(g!=null){if(!ready)return;P.goal[g]=el.checked?1:0;save('plan',P);render()}
+ if(!f)return;const v=el.value===''?null:+el.value;
+ if(f.startsWith('P.')){if(!ready)return;const [,k,j]=f.split('.');if(j!=null)P[k][j]=n(v);else P[k]=n(v);save('plan',P);0}
+ else edit(d=>{const a=f.match(/^(paid|bud|tr)(\d)$/);if(a){d[a[1]]=d[a[1]]||Array(a[1]=='tr'?6:5).fill(null);d[a[1]][a[2]]=v}else if(v==null)delete d[f];else d[f]=v});
+});
+render();
+try{const b=JSON.parse(localStorage.getItem('budget'));if(b){P={...P,...b.P};M=b.M||{}}ready=true;$('#st').textContent='Saved on this phone';render()}
+catch(e){$('#st').textContent='Saved data could not be read, so nothing will be changed.'}
+navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');
+async function backup(){
+ const f=new File([JSON.stringify({P,M})],'budget-backup-'+iso(new Date())+'.json',{type:'application/json'});
+ if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+ const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click();
+}
+document.addEventListener('change',async e=>{const el=e.target;
+ if(el.id=='tm'&&el.value){P.tm=el.value;save();render()}
+ if(el.id!='imp'||!el.files[0])return;
+ try{const b=JSON.parse(await el.files[0].text());if(!b.P||!b.M)throw 0;
+  if(localStorage.getItem('budget')&&!el.dataset.ok){el.dataset.ok=1;el.value='';$('#st').textContent='This replaces the data on this phone. Choose the file again to confirm.';return}
+  P={...P,...b.P};M=b.M;ready=true;save();render()}catch(x){$('#st').textContent='That is not a budget backup file.'}
+});
+</script></body></html>
